@@ -172,6 +172,41 @@ def get_context_chain():
     retriever = vectorstore.as_retriever(search_type="mmr", search_kwargs={"k": 5, "lambda_mult": 0.7})
     return retriever | format_docs
 
+# MiniLM solo entiende inglés: con la pregunta en español el chunk correcto puede quedar
+# en el puesto 19 de 24. Se busca con la pregunta traducida; la respuesta sigue en su idioma.
+TRANSLATE_MODEL = os.environ.get("TRANSLATE_MODEL", "gemini-flash-lite-latest")
+TRANSLATE_PROMPT = PromptTemplate.from_template(
+    "Translate this question about Matías into English. "
+    "Keep names, products and technical terms as they are. "
+    "Reply with the translation only.\n\n{question}"
+)
+
+@lru_cache(maxsize=1)
+def get_translate_chain():
+    chat = ChatGoogleGenerativeAI(
+        model=TRANSLATE_MODEL,
+        temperature=0,
+        max_tokens=200,
+        max_retries=0,
+    )
+    return TRANSLATE_PROMPT | chat | StrOutputParser()
+
+async def search_query(pregunta_texto: str, lang_code: str) -> str:
+    """Pregunta para buscar en Pinecone. Si la traducción falla o tarda, se busca con la original."""
+    if lang_code != "es":
+        return pregunta_texto
+    try:
+        traducida = await asyncio.wait_for(
+            get_translate_chain().ainvoke({"question": pregunta_texto}),
+            timeout=4,
+        )
+        traducida = traducida.strip()
+        print(f"Pregunta para buscar: {traducida}")
+        return traducida or pregunta_texto
+    except Exception as e:
+        print(f"No se pudo traducir la pregunta, se busca con la original: {e}")
+        return pregunta_texto
+
 @lru_cache(maxsize=1)
 def get_anthropic_client():
     from anthropic import AsyncAnthropic
@@ -283,8 +318,9 @@ async def stream_answer(pregunta_texto: str, lang_code: str):
     # El camino async de langchain-pinecone comparte una sesión entre requests:
     # con dos preguntas a la vez, todas menos una se cuelgan para siempre.
     start = time.perf_counter()
+    consulta = await search_query(pregunta_texto, lang_code)
     payload["context"] = await asyncio.wait_for(
-        asyncio.to_thread(get_context_chain().invoke, pregunta_texto),
+        asyncio.to_thread(get_context_chain().invoke, consulta),
         timeout=30,
     )
     print(f"Contexto de Pinecone en {time.perf_counter() - start:.1f}s")
