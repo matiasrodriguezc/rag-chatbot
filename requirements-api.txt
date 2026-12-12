@@ -9,6 +9,6 @@ langchain-pinecone
 # Claude como respaldo cuando Gemini se queda sin cuota
 anthropic
 # Pinecone
-pinecone-client
+pinecone
 # Embeddings locales en ONNX (MiniLM sin torch)
 fastembed
