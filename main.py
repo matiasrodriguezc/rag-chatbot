@@ -248,7 +248,12 @@ ANSWER_PROMPT = PromptTemplate.from_template("""
     - The user wrote in {language}.
     - Write the ENTIRE answer in {language}. Do not mix languages.
     - If {language} is English, use no Spanish.
-    - If {language} is Spanish, use no English.
+    - If {language} is Spanish, write natural Spanish ("plataforma de datos e IA",
+      "multiagente", "tutor de IA", numbers like 1.200). Only these developer terms
+      stay in English: commits, pipeline, rollback, human in the loop, frontend,
+      backend, deploy, prompt, Skills, tests, machine learning. Never write
+      "confirmaciones", "conducto" or "plan de reversión".
+    - Keep product, project and company names exactly as written.
 
     Context:
     {context}
